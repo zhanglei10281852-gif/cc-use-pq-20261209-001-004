@@ -8,7 +8,10 @@
       "minimum": 1,
       "required": [{"role": "legacy", "symbol": "provider_digest"}],
       "forbidden": [],
-      "context": []
+      "context": [
+        {"role": "legacy", "symbol": "digest_impl"},
+        {"role": "candidate", "symbol": "digest_impl"}
+      ]
     },
     {
       "process": "worker",
@@ -17,7 +20,10 @@
       "minimum": 1,
       "required": [{"role": "candidate", "symbol": "provider_digest"}],
       "forbidden": [{"role": "legacy", "symbol": "provider_digest"}],
-      "context": []
+      "context": [
+        {"role": "legacy", "symbol": "digest_impl"},
+        {"role": "candidate", "symbol": "digest_impl"}
+      ]
     }
   ]
 }

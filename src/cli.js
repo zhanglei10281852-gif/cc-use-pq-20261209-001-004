@@ -3,6 +3,8 @@ import { explain } from './dossier/explain.js';
 import { analyze } from './dossier/analyze.js';
 import { readReport, saveReport } from './dossier/archive.js';
 import { compareReports } from './dossier/compare.js';
+import { depositSupplement } from './dossier/supplement.js';
+import { lookup, revisit } from './dossier/revisit.js';
 import { InputError } from './contracts.js';
 
 const USAGE = [
@@ -12,6 +14,9 @@ const USAGE = [
   'node src/cli.js analyze <演练清单> <归档目录>',
   'node src/cli.js show <归档目录> <演练编号>',
   'node src/cli.js compare <归档目录> <基准编号> <候选编号>',
+  'node src/cli.js deposit <演练清单> <补件文件> <补件库目录>',
+  'node src/cli.js revisit <演练清单> <归档目录> <演练编号> <补件库目录>',
+  'node src/cli.js lookup <演练清单> <归档目录> <演练编号> <补件库目录> <探针序号>',
 ].join('\n');
 
 async function execute([command, ...args]) {
@@ -36,6 +41,18 @@ async function execute([command, ...args]) {
   if (command === 'compare' && args.length === 3) {
     const [before, after] = await Promise.all([readReport(args[0], args[1]), readReport(args[0], args[2])]);
     return compareReports(before, after);
+  }
+  if (command === 'deposit' && args.length === 3) {
+    return depositSupplement(args[0], args[1], args[2]);
+  }
+  if (command === 'revisit' && args.length === 4) {
+    return revisit(args[0], await readReport(args[1], args[2]), args[3]);
+  }
+  if (command === 'lookup' && args.length === 5) {
+    if (!/^[1-9][0-9]{0,4}$/.test(args[4])) {
+      throw new InputError('事件序号需要正整数');
+    }
+    return lookup(args[0], await readReport(args[1], args[2]), args[3], Number(args[4]));
   }
   throw new InputError('命令或参数无效\n' + USAGE);
 }

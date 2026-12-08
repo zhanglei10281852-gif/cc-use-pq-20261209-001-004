@@ -49,7 +49,7 @@ function gnuBuildIds(bytes) {
   return ids;
 }
 
-function programHeaders(bytes) {
+function programHeaders(bytes, requireExecutable = true) {
   const entrySize = bytes.readUInt16LE(54);
   const count = bytes.readUInt16LE(56);
   check(entrySize === PROGRAM_HEADER && count > 0 && count < 65535, 'ELF 程序表尺寸无效');
@@ -78,7 +78,7 @@ function programHeaders(bytes) {
       }
     }
   }
-  check(loads.length > 0, 'ELF 没有可执行范围');
+  check(!requireExecutable || loads.length > 0, 'ELF 没有可执行范围');
   check(ids.size === 1, 'ELF 缺少唯一的 GNU build ID');
   return { loads, identity: ids.values().next().value };
 }
@@ -142,7 +142,7 @@ function readSymbols(bytes, sections, loads) {
       if (size === 0n || start < owner.address || end > owner.address + owner.size) {
         continue;
       }
-      if (!loads.some(load => start >= load.virtual && end <= load.virtualEnd)) {
+      if (loads.length > 0 && !loads.some(load => start >= load.virtual && end <= load.virtualEnd)) {
         continue;
       }
       const name = stringAt(names, entries.readUInt32LE(offset));
@@ -190,17 +190,22 @@ class SymbolRanges {
   }
 }
 
-export function loadElf(bytes) {
+function parseHeader(bytes) {
   check(bytes.length >= 64 && bytes.subarray(0, 4).equals(Buffer.from([127, 69, 76, 70])), '输入不是 ELF 文件');
   check(bytes[4] === 2 && bytes[5] === 1 && bytes[6] === 1, '仅支持 little-endian ELF64');
   const type = bytes.readUInt16LE(16);
   check((type === 2 || type === 3) && bytes.readUInt16LE(18) === 62, '仅支持 x86-64 原生执行件');
   check(bytes.readUInt32LE(20) === 1 && bytes.readUInt16LE(52) === 64, 'ELF 文件头版本或尺寸无效');
+}
+
+export function loadElf(bytes) {
+  parseHeader(bytes);
   const { loads, identity } = programHeaders(bytes);
   const ranges = new SymbolRanges(readSymbols(bytes, sectionHeaders(bytes), loads));
 
   return {
     identity,
+    execRanges: loads.map(load => [load.virtual, load.virtualEnd]),
     attribute(fileOffset) {
       const candidates = loads.filter(load => fileOffset >= load.file && fileOffset < load.fileEnd);
       const virtuals = new Set(candidates.map(load => load.virtual + fileOffset - load.file));
@@ -229,4 +234,19 @@ export function verifiedImage(bytes, identity) {
     throw new InputError('ELF 内部 build ID 与登记值不一致：' + identity);
   }
   return parsed;
+}
+
+export function loadSupplement(bytes) {
+  parseHeader(bytes);
+  const { identity } = programHeaders(bytes, false);
+  const rows = readSymbols(bytes, sectionHeaders(bytes), []);
+  const ranges = new SymbolRanges(rows);
+  return {
+    identity,
+    count: rows.length,
+    rows,
+    find(virtual) {
+      return ranges.find(virtual);
+    },
+  };
 }

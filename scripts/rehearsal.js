@@ -28,6 +28,28 @@ export function compile(root) {
   run('gcc', ['-O0', '-Wall', '-Wextra', '-Werror', join(SOURCE, 'rehearsal.c'), '-ldl', '-o', 'rehearsal'], root);
 }
 
+export function releaseBuild(root) {
+  const image = join(root, 'candidate.so');
+  const debug = join(root, 'candidate.debug');
+  const stripped = join(root, 'candidate.stripped');
+  run('objcopy', ['--only-keep-debug', image, debug], root);
+  run('objcopy', ['--strip-all', image, stripped], root);
+  return { debug, stripped };
+}
+
+export function otherBuild(root) {
+  const provider = join(SOURCE, 'provider.c');
+  const image = join(root, 'candidate-other.so');
+  const debug = join(root, 'candidate-other.debug');
+  const args = [
+    '-O1', '-fno-inline', '-Wall', '-Wextra', '-Werror', '-fPIC', '-shared',
+    '-DCANDIDATE', '-Wl,--build-id=sha1', provider, '-lcrypto', '-o', image,
+  ];
+  run('gcc', args, root);
+  run('objcopy', ['--only-keep-debug', image, debug], root);
+  return debug;
+}
+
 export function cli(...args) {
   return JSON.parse(run(process.execPath, ['src/cli.js', ...args], ROOT));
 }
